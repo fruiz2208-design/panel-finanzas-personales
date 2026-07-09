@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Panel de Finanzas Personales</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Mis Finanzas">
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --green: #16a34a;
+    --green-bg: #ecfdf3;
+    --red: #dc2626;
+    --red-bg: #fef2f2;
+    --blue: #2563eb;
+    --border: #e5e7eb;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --bg-card: #ffffff;
+    --bg-page: #f9fafb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg-page);
+    color: var(--text);
+    padding: 24px;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .subtitle { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
+  .top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .month-picker { display: flex; align-items: center; gap: 8px; }
+  .month-picker input[type="month"] {
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 14px;
+    background: #fff;
+  }
+  #installBtn {
+    display: none;
+    background: var(--blue); color: #fff; border: none; border-radius: 6px;
+    padding: 7px 14px; font-size: 13px; cursor: pointer; font-weight: 600;
+  }
+  .right-actions { display: flex; align-items: center; gap: 14px; }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 22px;
+  }
+  @media (max-width: 900px) { .cards { grid-template-columns: repeat(2, 1fr); } }
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .card .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: .03em; }
+  .card .value { font-size: 22px; font-weight: 700; }
+  .layout {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 18px;
+  }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 18px;
+  }
+  .panel h2 { font-size: 14px; margin: 0 0 12px; font-weight: 600; }
+  form.add-form {
+    display: grid;
+    grid-template-columns: 110px 1fr 1fr 1fr 110px auto;
+    gap: 8px;
+    align-items: end;
+  }
+  @media (max-width: 700px) { form.add-form { grid-template-columns: 1fr 1fr; } }
+  form.add-form label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 3px; }
+  form.add-form input, form.add-form select {
+    width: 100%;
+    padding: 7px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+    background: #fff;
+  }
+  .tipo-toggle { display: flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+  .tipo-toggle button {
+    flex: 1; border: none; background: #fff; padding: 7px 0; font-size: 13px; cursor: pointer; color: var(--muted);
+  }
+  .tipo-toggle button.active.ingreso { background: var(--green-bg); color: var(--green); font-weight: 600; }
+  .tipo-toggle button.active.gasto { background: var(--red-bg); color: var(--red); font-weight: 600; }
+  .btn-add {
+    background: var(--blue); color: #fff; border: none; border-radius: 6px;
+    padding: 8px 14px; font-size: 13px; cursor: pointer; font-weight: 600;
+  }
+  .btn-add:hover { background: #1d4ed8; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; }
+  td.amount-in { color: var(--green); font-weight: 600; }
+  td.amount-out { color: var(--red); font-weight: 600; }
+  .del-btn { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 14px; }
+  .del-btn:hover { color: var(--red); }
+  .empty-msg { color: var(--muted); font-size: 13px; padding: 20px 0; text-align: center; }
+  .breakdown-row { margin-bottom: 10px; }
+  .breakdown-head { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  .breakdown-bar-bg { background: #f1f5f9; border-radius: 4px; height: 8px; overflow: hidden; }
+  .breakdown-bar-fill { height: 100%; border-radius: 4px; }
+  .breakdown-bar-fill.gasto { background: var(--red); }
+  .breakdown-bar-fill.ingreso { background: var(--green); }
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .tabs button {
+    border: 1px solid var(--border); background: #fff; border-radius: 6px; padding: 5px 12px;
+    font-size: 12px; cursor: pointer; color: var(--muted);
+  }
+  .tabs button.active { background: var(--text); color: #fff; border-color: var(--text); }
+  .chart-wrap { position: relative; height: 220px; }
+  .clear-all { font-size: 12px; color: var(--muted); background: none; border: none; cursor: pointer; text-decoration: underline; }
+  .clear-all:hover { color: var(--red); }
+</style>
+</head>
+<body>
+
+<h1>Panel de Finanzas Personales</h1>
+<p class="subtitle">Registra tus ingresos y gastos y controla tu balance en tiempo real.</p>
+
+<div class="top-bar">
+  <div class="month-picker">
+    <label for="monthSelect" style="font-size:13px;color:var(--muted);">Mes:</label>
+    <input type="month" id="monthSelect">
+  </div>
+  <div class="right-actions">
+    <button id="installBtn">Instalar app</button>
+    <button class="clear-all" id="clearAllBtn">Borrar todos los datos</button>
+  </div>
+</div>
+
+<div class="cards">
+  <div class="card">
+    <div class="label">Ingresos del mes</div>
+    <div class="value" id="cardIngresos" style="color:var(--green)">0,00 €</div>
+  </div>
+  <div class="card">
+    <div class="label">Gastos del mes</div>
+    <div class="value" id="cardGastos" style="color:var(--red)">0,00 €</div>
+  </div>
+  <div class="card" id="cardBalanceMes">
+    <div class="label">Balance del mes</div>
+    <div class="value" id="cardBalance">0,00 €</div>
+  </div>
+  <div class="card" id="cardBalanceTotal">
+    <div class="label">Balance acumulado (histórico)</div>
+    <div class="value" id="cardBalanceGlobal">0,00 €</div>
+  </div>
+</div>
+
+<div class="layout">
+  <div class="col-left">
+    <div class="panel">
+      <h2>Añadir movimiento</h2>
+      <form class="add-form" id="addForm">
+        <div style="grid-column: span 2;">
+          <label>Tipo</label>
+          <div class="tipo-toggle">
+            <button type="button" id="btnIngreso" class="ingreso active">Ingreso</button>
+            <button type="button" id="btnGasto" class="gasto">Gasto</button>
+          </div>
+        </div>
+        <div>
+          <label for="fInput">Fecha</label>
+          <input type="date" id="fInput" required>
+        </div>
+        <div>
+          <label for="catInput">Categoría</label>
+          <select id="catInput"></select>
+        </div>
+        <div>
+          <label for="descInput">Descripción</label>
+          <input type="text" id="descInput" placeholder="Opcional">
+        </div>
+        <div>
+          <label for="amountInput">Importe (€)</label>
+          <input type="number" id="amountInput" step="0.01" min="0" placeholder="0,00" required>
+        </div>
+        <div>
+          <button type="submit" class="btn-add">Añadir</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>Movimientos del mes</h2>
+      <div id="tableWrap"></div>
+    </div>
+  </div>
+
+  <div class="col-right">
+    <div class="panel">
+      <div class="tabs">
+        <button class="active" data-tab="gastos" id="tabGastos">Desglose de gastos</button>
+        <button data-tab="ingresos" id="tabIngresos">Desglose de ingresos</button>
+      </div>
+      <div class="chart-wrap"><canvas id="breakdownChart"></canvas></div>
+      <div id="breakdownList" style="margin-top:14px;"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Últimos 6 meses</h2>
+      <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const STORAGE_KEY = 'panel_finanzas_transacciones_v1';
+  const CATS_INGRESO = ['Nómina', 'Freelance', 'Inversiones', 'Alquiler recibido', 'Otros ingresos'];
+  const CATS_GASTO = ['Vivienda', 'Alimentación', 'Transporte', 'Suministros', 'Salud', 'Ocio', 'Ropa', 'Educación', 'Impuestos', 'Otros gastos'];
+
+  let data = [];
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    data = raw ? JSON.parse(raw) : [];
+  } catch(e) { console.error('Error leyendo localStorage', e); data = []; }
+
+  let currentTipo = 'ingreso';
+  let currentTab = 'gastos';
+  let breakdownChart = null;
+  let trendChart = null;
+
+  const fmt = (n) => n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  const todayStr = () => new Date().toISOString().slice(0,10);
+  const monthKey = (dateStr) => dateStr.slice(0,7);
+
+  function save() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
+    catch(e) { console.error('Error guardando en localStorage', e); }
+  }
+
+  function populateCategories() {
+    const sel = document.getElementById('catInput');
+    const cats = currentTipo === 'ingreso' ? CATS_INGRESO : CATS_GASTO;
+    sel.innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join('');
+  }
+
+  function setTipo(tipo) {
+    currentTipo = tipo;
+    document.getElementById('btnIngreso').classList.toggle('active', tipo === 'ingreso');
+    document.getElementById('btnGasto').classList.toggle('active', tipo === 'gasto');
+    populateCategories();
+  }
+
+  document.getElementById('btnIngreso').addEventListener('click', () => setTipo('ingreso'));
+  document.getElementById('btnGasto').addEventListener('click', () => setTipo('gasto'));
+
+  const monthSelect = document.getElementById('monthSelect');
+  monthSelect.value = todayStr().slice(0,7);
+  monthSelect.addEventListener('change', renderAll);
+
+  document.getElementById('fInput').value = todayStr();
+
+  document.getElementById('addForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    const fecha = document.getElementById('fInput').value;
+    const categoria = document.getElementById('catInput').value;
+    const descripcion = document.getElementById('descInput').value.trim();
+    const importe = parseFloat(document.getElementById('amountInput').value);
+    if (!fecha || isNaN(importe) || importe <= 0) return;
+
+    data.push({
+      id: Date.now() + '_' + Math.random().toString(36).slice(2,7),
+      tipo: currentTipo,
+      fecha, categoria, descripcion, importe
+    });
+    save();
+    document.getElementById('descInput').value = '';
+    document.getElementById('amountInput').value = '';
+    monthSelect.value = monthKey(fecha);
+    renderAll();
+  });
+
+  document.getElementById('clearAllBtn').addEventListener('click', function(){
+    if (confirm('¿Seguro que quieres borrar todos los movimientos? Esta acción no se puede deshacer.')) {
+      data = [];
+      save();
+      renderAll();
+    }
+  });
+
+  document.getElementById('tabGastos').addEventListener('click', () => { currentTab = 'gastos'; updateTabs(); renderBreakdown(); });
+  document.getElementById('tabIngresos').addEventListener('click', () => { currentTab = 'ingresos'; updateTabs(); renderBreakdown(); });
+
+  function updateTabs() {
+    document.getElementById('tabGastos').classList.toggle('active', currentTab === 'gastos');
+    document.getElementById('tabIngresos').classList.toggle('active', currentTab === 'ingresos');
+  }
+
+  function deleteRow(id) {
+    data = data.filter(d => d.id !== id);
+    save();
+    renderAll();
+  }
+  window.__deleteRow = deleteRow;
+
+  function currentMonthData() {
+    const m = monthSelect.value;
+    return data.filter(d => monthKey(d.fecha) === m);
+  }
+
+  function renderCards() {
+    const monthData = currentMonthData();
+    const ingresos = monthData.filter(d => d.tipo === 'ingreso').reduce((s,d) => s + d.importe, 0);
+    const gastos = monthData.filter(d => d.tipo === 'gasto').reduce((s,d) => s + d.importe, 0);
+    const balance = ingresos - gastos;
+    const globalBalance = data.reduce((s,d) => s + (d.tipo === 'ingreso' ? d.importe : -d.importe), 0);
+
+    document.getElementById('cardIngresos').textContent = fmt(ingresos);
+    document.getElementById('cardGastos').textContent = fmt(gastos);
+    const balEl = document.getElementById('cardBalance');
+    balEl.textContent = fmt(balance);
+    balEl.style.color = balance >= 0 ? 'var(--green)' : 'var(--red)';
+
+    const globalEl = document.getElementById('cardBalanceGlobal');
+    globalEl.textContent = fmt(globalBalance);
+    globalEl.style.color = globalBalance >= 0 ? 'var(--green)' : 'var(--red)';
+  }
+
+  function renderTable() {
+    const monthData = currentMonthData().slice().sort((a,b) => b.fecha.localeCompare(a.fecha));
+    const wrap = document.getElementById('tableWrap');
+    if (monthData.length === 0) {
+      wrap.innerHTML = '<div class="empty-msg">No hay movimientos registrados este mes.</div>';
+      return;
+    }
+    let rows = monthData.map(d => `
+      <tr>
+        <td>${d.fecha}</td>
+        <td>${d.tipo === 'ingreso' ? 'Ingreso' : 'Gasto'}</td>
+        <td>${d.categoria}</td>
+        <td>${d.descripcion || '—'}</td>
+        <td class="${d.tipo === 'ingreso' ? 'amount-in' : 'amount-out'}">${d.tipo === 'ingreso' ? '+' : '-'}${fmt(d.importe)}</td>
+        <td><button class="del-btn" onclick="__deleteRow('${d.id}')" title="Eliminar">✕</button></td>
+      </tr>
+    `).join('');
+    wrap.innerHTML = `
+      <table>
+        <thead><tr><th>Fecha</th><th>Tipo</th><th>Categoría</th><th>Descripción</th><th>Importe</th><th></th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
+  }
+
+  function renderBreakdown() {
+    const monthData = currentMonthData().filter(d => d.tipo === (currentTab === 'gastos' ? 'gasto' : 'ingreso'));
+    const totals = {};
+    monthData.forEach(d => { totals[d.categoria] = (totals[d.categoria] || 0) + d.importe; });
+    const entries = Object.entries(totals).sort((a,b) => b[1] - a[1]);
+    const total = entries.reduce((s,e) => s + e[1], 0);
+
+    const listEl = document.getElementById('breakdownList');
+    if (entries.length === 0) {
+      listEl.innerHTML = '<div class="empty-msg">Sin datos para este mes.</div>';
+    } else {
+      listEl.innerHTML = entries.map(([cat, val]) => {
+        const pct = total > 0 ? (val/total*100) : 0;
+        return `
+          <div class="breakdown-row">
+            <div class="breakdown-head">
+              <span>${cat}</span>
+              <span>${fmt(val)} (${pct.toFixed(1)}%)</span>
+            </div>
+            <div class="breakdown-bar-bg">
+              <div class="breakdown-bar-fill ${currentTab === 'gastos' ? 'gasto' : 'ingreso'}" style="width:${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    const ctx = document.getElementById('breakdownChart');
+    const colors = ['#2563eb','#7c3aed','#dc2626','#ea580c','#ca8a04','#16a34a','#0891b2','#db2777','#4b5563','#65a30d'];
+    if (breakdownChart) breakdownChart.destroy();
+    if (window.Chart) {
+      breakdownChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: entries.map(e => e[0]),
+          datasets: [{ data: entries.map(e => e[1]), backgroundColor: colors, borderWidth: 0 }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } }
+        }
+      });
+    }
+  }
+
+  function renderTrend() {
+    const anchor = monthSelect.value + '-01';
+    const anchorDate = new Date(anchor);
+    const months = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(anchorDate.getFullYear(), anchorDate.getMonth() - i, 1);
+      const key = d.toISOString().slice(0,7);
+      months.push(key);
+    }
+    const ingresosSeries = months.map(m => data.filter(d => d.tipo === 'ingreso' && monthKey(d.fecha) === m).reduce((s,d) => s + d.importe, 0));
+    const gastosSeries = months.map(m => data.filter(d => d.tipo === 'gasto' && monthKey(d.fecha) === m).reduce((s,d) => s + d.importe, 0));
+    const labels = months.map(m => {
+      const [y, mo] = m.split('-');
+      const d = new Date(parseInt(y), parseInt(mo)-1, 1);
+      return d.toLocaleDateString('es-ES', { month: 'short', year: '2-digit' });
+    });
+
+    const ctx = document.getElementById('trendChart');
+    if (trendChart) trendChart.destroy();
+    if (window.Chart) {
+      trendChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Ingresos', data: ingresosSeries, backgroundColor: '#16a34a' },
+            { label: 'Gastos', data: gastosSeries, backgroundColor: '#dc2626' }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    }
+  }
+
+  function renderAll() {
+    renderCards();
+    renderTable();
+    renderBreakdown();
+    renderTrend();
+  }
+
+  populateCategories();
+  updateTabs();
+  renderAll();
+})();
+
+// --- PWA: registro de service worker e instalación ---
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./service-worker.js').catch(err => console.warn('SW no registrado:', err));
+  });
+}
+
+let deferredInstallPrompt = null;
+const installBtn = document.getElementById('installBtn');
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  installBtn.style.display = 'inline-block';
+});
+installBtn.addEventListener('click', async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  installBtn.style.display = 'none';
+});
+window.addEventListener('appinstalled', () => {
+  installBtn.style.display = 'none';
+});
+</script>
+</body>
+</html>
